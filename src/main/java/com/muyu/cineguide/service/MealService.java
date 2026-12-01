@@ -35,6 +35,20 @@ public class MealService {
         return items;
     }
 
+    public List<MealItem> findPublic(){
+        List<MealItemRow> rows = mealMapper.findPublicMeals();
+
+        List<MealItem> items = new ArrayList<>();
+
+        for( MealItemRow row : rows){
+            MealItem item = toMealItem(row);
+            items.add(item);
+        }
+
+        return items;
+    }
+
+
     private MealItem toMealItem(MealItemRow row) {
         if (row == null) {
             return null;

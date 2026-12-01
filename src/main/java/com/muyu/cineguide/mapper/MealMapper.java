@@ -10,4 +10,6 @@ import java.util.List;
 public interface MealMapper {
 
     List<MealItemRow> findPersonalMeals(Long userId);
+
+    List<MealItemRow> findPublicMeals();
 }

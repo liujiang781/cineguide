@@ -41,4 +41,10 @@
         AND owner_user_id = #{userId}
         ORDER BY updated_at DESC
     </select>
+    <select id="findPublicMeals" resultType="com.muyu.cineguide.model.MealItemRow">
+        SELECT <include refid="MealColumns"/>
+        FROM meal_item
+        WHERE source_type = 'PUBLIC'
+        ORDER BY updated_at DESC;
+    </select>
 </mapper>
