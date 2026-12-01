@@ -1,0 +1,13 @@
+package com.muyu.cineguide.mapper;
+
+import com.muyu.cineguide.model.MealItemRow;
+import com.muyu.cineguide.model.MealResponse;
+import org.apache.ibatis.annotations.Mapper;
+
+import java.util.List;
+
+@Mapper
+public interface MealMapper {
+
+    List<MealItemRow> findPersonalMeals(Long userId);
+}

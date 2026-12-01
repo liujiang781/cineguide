@@ -1,0 +1,32 @@
+package com.muyu.cineguide.util;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.muyu.cineguide.exception.DietException;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class JsonService {
+
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
+    };
+
+    private final ObjectMapper objectMapper;
+
+    public JsonService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
+    public List<String> fromJsonArray(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, STRING_LIST);
+        } catch (Exception e) {
+            throw new DietException("JSON 解析失败", e);
+        }
+    }
+}

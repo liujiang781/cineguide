@@ -22,8 +22,8 @@ public class SlotOptionService {
     public Map<String, List<String>> findAllOptions(){
         Map<String ,List<String>> result = new LinkedHashMap<>();
 
-        for( String soltName : SOLT_NAMES){
-            result.put(soltName,slotOptionMapper.findSlotOptions(soltName));
+        for( String slotName : SOLT_NAMES){
+            result.put(slotName,slotOptionMapper.findSlotOptions(slotName));
         }
         return result;
     }
