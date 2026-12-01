@@ -1,10 +1,9 @@
 package com.muyu.cineguide.service;
 
 import com.muyu.cineguide.enums.SourceMode;
+import com.muyu.cineguide.exception.DietException;
 import com.muyu.cineguide.mapper.MealMapper;
-import com.muyu.cineguide.model.MealItem;
-import com.muyu.cineguide.model.MealItemRow;
-import com.muyu.cineguide.model.SlotBundle;
+import com.muyu.cineguide.model.*;
 import com.muyu.cineguide.util.JsonService;
 import org.springframework.stereotype.Service;
 
@@ -15,13 +14,16 @@ import java.util.List;
 public class MealService {
 
     private final MealMapper mealMapper;
-
     private final JsonService jsonService;
+    private final SlotOptionService slotOptionService;
 
-    public MealService(MealMapper mealMapper, JsonService jsonService) {
+    public MealService(MealMapper mealMapper, JsonService jsonService, SlotOptionService slotOptionService) {
         this.mealMapper = mealMapper;
         this.jsonService = jsonService;
+        this.slotOptionService = slotOptionService;
     }
+
+
 
     public List<MealItem> findPersonalMeals(Long userId){
         List<MealItemRow> rows = mealMapper.findPersonalMeals(userId);
@@ -72,4 +74,36 @@ public class MealService {
         );
     }
 
+    public MealItem createPersonalMeal(Long userId, MealRequest request) {
+        if(request == null || request.name() == null || request.name().isBlank()){
+            throw new DietException("餐食名称不能为空");
+        }
+
+        SlotBundle slots = request.toSlots();
+        if (slots.mealTime().isEmpty()){
+            throw new DietException("至少选择一个用餐时间标签");
+        }
+        slotOptionService.validate(slots);
+
+        MealItemRow row = toRow(null, SourceMode.PERSONAL, userId, request);
+        mealMapper.createPersonal(row);
+        return toMealItem(row);
+    }
+
+    private MealItemRow toRow(Long id, SourceMode sourceMode, Long ownerUserId, MealRequest request) {
+        SlotBundle slots = request.toSlots();
+        MealItemRow row = new MealItemRow();
+        row.setId(id);
+        row.setSourceType(sourceMode.name());
+        row.setOwnerUserId(ownerUserId);
+        row.setName(request.name().trim());
+        row.setMealTime(jsonService.toJsonArray(slots.mealTime()));
+        row.setMood(jsonService.toJsonArray(slots.mood()));
+        row.setScene(jsonService.toJsonArray(slots.scene()));
+        row.setHealthGoal(jsonService.toJsonArray(slots.healthGoal()));
+        row.setCuisine(jsonService.toJsonArray(slots.cuisine()));
+        row.setTaste(jsonService.toJsonArray(slots.taste()));
+        row.setConvenience(jsonService.toJsonArray(slots.convenience()));
+        return row;
+    }
 }

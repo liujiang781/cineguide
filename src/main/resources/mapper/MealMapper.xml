@@ -33,6 +33,20 @@
         updated_at
     </sql>
 
+
+    <!--添加个人餐品-->
+    <insert id="createPersonal" useGeneratedKeys="true"
+            keyProperty="id">
+        INSERT INTO meal_item (
+        source_type, owner_user_id, name,
+        meal_time, mood, scene, health_goal, cuisine, taste, convenience,
+        created_at, updated_at )
+        VALUES (
+        #{sourceType}, #{ownerUserId}, #{name},
+        #{mealTime}, #{mood}, #{scene}, #{healthGoal}, #{cuisine}, #{taste}, #{convenience},
+        NOW(), NOW() )
+    </insert>
+
     <!-- 查个人餐品列表 -->
     <select id="findPersonalMeals" resultMap="MealItemRowMap">
         SELECT <include refid="MealColumns"/>
@@ -41,6 +55,8 @@
         AND owner_user_id = #{userId}
         ORDER BY updated_at DESC
     </select>
+
+    <!--查公共餐品列表-->
     <select id="findPublicMeals" resultType="com.muyu.cineguide.model.MealItemRow">
         SELECT <include refid="MealColumns"/>
         FROM meal_item

@@ -46,10 +46,17 @@ public class SlotBundle {
         if (values == null) {
             return List.of();
         }
+
+        // 将values集合转为流，开始流式处理
         return values.stream()
+                // 过滤：剔除null，剔除空串/全空格、制表符的空白字符串
                 .filter(value -> value != null && !value.isBlank())
+                // 对每个字符串去除首尾空格
                 .map(String::trim)
+                // 去重，保留不重复的元素
                 .distinct()
+                // 收集处理后的结果为List（Java16+，返回不可变集合）
                 .toList();
+
     }
 }
