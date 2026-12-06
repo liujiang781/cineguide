@@ -131,4 +131,34 @@ public class MealService {
         }
         return toMealItem(mealMapper.findPersonalById(mealId,userId));
     }
+
+    public List<MealItem> search(SourceMode sourceMode, Long userId, SlotBundle slots){
+        if (sourceMode == null){
+            throw new DietException("请选择个人库/公共库");
+        }
+        if (sourceMode == SourceMode.PERSONAL && userId == null ){
+            throw new DietException("查询个人餐食必须提供userID");
+        }
+
+        SlotBundle safeSlots = slots == null
+                ? SlotBundle.empty()
+                : slots;
+
+        List<MealItemRow> rows = mealMapper.search(
+                sourceMode,
+                userId,
+                jsonService.toJsonArray(safeSlots.mealTime()),
+                jsonService.toJsonArray(safeSlots.mood()),
+                jsonService.toJsonArray(safeSlots.scene()),
+                jsonService.toJsonArray(safeSlots.healthGoal()),
+                jsonService.toJsonArray(safeSlots.cuisine()),
+                jsonService.toJsonArray(safeSlots.taste()),
+                jsonService.toJsonArray(safeSlots.convenience())
+        );
+
+        return rows.stream()
+                .map(this::toMealItem)
+                .toList();
+    }
+
 }

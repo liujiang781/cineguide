@@ -2,6 +2,7 @@ package com.muyu.cineguide.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.muyu.cineguide.enums.INTENT;
 import com.muyu.cineguide.enums.PHASE;
 import com.muyu.cineguide.enums.ROLE;
 import com.muyu.cineguide.exception.DietException;
@@ -9,7 +10,6 @@ import com.muyu.cineguide.mapper.SessionMapper;
 import com.muyu.cineguide.model.*;
 import org.springframework.stereotype.Service;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,13 +24,19 @@ public class ChatService {
     private final ObjectMapper objectMapper;
     private final SlotMergeService slotMergeService;
     private final ClarifyRuleService clarifyRuleService;
+    private final MealService mealService;
+    private final MealRankService mealRankService;
+    private final RecommendResponseAgentService recommendResponseAgentService;
 
-    public ChatService(IntentAgentService intentAgentService, SessionMapper sessionMapper, ObjectMapper objectMapper, SlotMergeService slotMergeService, ClarifyRuleService clarifyRuleService) {
+    public ChatService(IntentAgentService intentAgentService, SessionMapper sessionMapper, ObjectMapper objectMapper, SlotMergeService slotMergeService, ClarifyRuleService clarifyRuleService, MealService mealService, MealRankService mealRankService, RecommendResponseAgentService recommendResponseAgentService) {
         this.intentAgentService = intentAgentService;
         this.sessionMapper = sessionMapper;
         this.objectMapper = objectMapper;
         this.slotMergeService = slotMergeService;
         this.clarifyRuleService = clarifyRuleService;
+        this.mealService = mealService;
+        this.mealRankService = mealRankService;
+        this.recommendResponseAgentService = recommendResponseAgentService;
     }
 
 
@@ -64,7 +70,7 @@ public class ChatService {
         sessionUserMessage.setRole(ROLE.user);
         sessionUserMessage.setContent(request.message());
 
-        int createMessage = sessionMapper.CreateMessage(sessionUserMessage);
+        int createMessage = sessionMapper.createMessage(sessionUserMessage);
         if (createMessage != 1){
             throw new DietException("保存用户消息失败");
         }
@@ -121,35 +127,40 @@ public class ChatService {
            - 某个槽位非空：餐食标签与它至少有一个交集。
            - 不同维度之间使用 AND。
          */
+        List<MealItem> candidates = mealService.search(
+                request.sourceMode(),
+                userId,
+                mergedSlots
+        );
+
+        List<MealItem> rankedMeals = mealRankService.rank(candidates, mergedSlots);
+
+        List<MealResponse> meals = rankedMeals.stream().limit(3)
+                .map(MealResponse::from)
+                .toList();
 
 
+        String speechText = recommendResponseAgentService.recommend(
+                request.message(),
+                mergedSlots,
+                meals
+                );
 
+        SessionMessageRow assistantReply = new SessionMessageRow();
+        assistantReply.setSessionId(sessionRow.getId());
+        assistantReply.setRole(ROLE.assistant);
+        assistantReply.setContent(speechText);
+        assistantReply.setIntent(INTENT.MEAL_RECOMMENDATION);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        int inserted = sessionMapper.createMessage(assistantReply);
+        if (inserted != 1){
+            throw new DietException("保存助手消息失败");
+        }
 
         return new ChatResponse(
                 sessionRow.getId(),
-                "收到你的消息：" + request.message(),
-                List.of()
+                speechText,
+                meals
         );
     }
 

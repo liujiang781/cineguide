@@ -7,7 +7,6 @@ import com.muyu.cineguide.exception.DietException;
 import com.muyu.cineguide.model.IntentResult;
 import com.muyu.cineguide.model.SlotBundle;
 import io.agentscope.core.ReActAgent;
-import io.agentscope.core.agent.Agent;
 import io.agentscope.core.memory.InMemoryMemory;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;

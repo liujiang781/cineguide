@@ -26,7 +26,7 @@
     </insert>
 
 
-    <insert id="CreateMessage">
+    <insert id="createMessage">
         INSERT INTO diet_messages (
         session_id,
         role,

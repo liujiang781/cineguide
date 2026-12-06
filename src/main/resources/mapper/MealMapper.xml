@@ -87,4 +87,55 @@
         AND source_type = 'PERSONAL'
         AND owner_user_id = #{userId}
     </select>
+
+    <select id="search" resultType="com.muyu.cineguide.model.MealItemRow">
+        SELECT <include refid="MealColumns"/>
+        FROM meal_item
+        WHERE source_type = #{sourceMode}
+
+        <choose>
+            <when test="sourceMode != null and sourceMode.name() == 'PERSONAL'">
+                AND owner_user_id = #{userId}
+            </when>
+            <otherwise>
+                AND owner_user_id IS NULL
+            </otherwise>
+        </choose>
+
+<!--        参数是 "[]"：不限制该维度。-->
+<!--        参数非空：用 JSON_OVERLAPS 判断餐食标签是否与需求有交集。-->
+<!--        各维度通过 AND 连接，需要同时满足。-->
+
+        AND (
+        #{mealTimeJson} = '[]'
+        OR JSON_OVERLAPS(meal_time, #{mealTimeJson})
+        )
+        AND (
+        #{moodJson} = '[]'
+        OR JSON_OVERLAPS(mood, #{moodJson})
+        )
+        AND (
+        #{sceneJson} = '[]'
+        OR JSON_OVERLAPS(scene, #{sceneJson})
+        )
+        AND (
+        #{healthGoalJson} = '[]'
+        OR JSON_OVERLAPS(health_goal, #{healthGoalJson})
+        )
+        AND (
+        #{cuisineJson} = '[]'
+        OR JSON_OVERLAPS(cuisine, #{cuisineJson})
+        )
+        AND (
+        #{tasteJson} = '[]'
+        OR JSON_OVERLAPS(taste, #{tasteJson})
+        )
+        AND (
+        #{convenienceJson} = '[]'
+        OR JSON_OVERLAPS(convenience, #{convenienceJson})
+        )
+
+        ORDER BY updated_at DESC, id DESC
+
+    </select>
 </mapper>

@@ -11,7 +11,7 @@ public interface SessionMapper {
 
     SessionRow findSession(String id, Long userId);
 
-    int CreateMessage(SessionMessageRow sessionMessageRow);
+    int createMessage(SessionMessageRow sessionMessageRow);
 
     int updateSessionSlots(SessionRow sessionRow);
 }
