@@ -1,5 +1,7 @@
 package com.muyu.cineguide.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.muyu.cineguide.enums.INTENT;
@@ -10,9 +12,7 @@ import com.muyu.cineguide.mapper.SessionMapper;
 import com.muyu.cineguide.model.*;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 public class ChatService {
@@ -78,6 +78,16 @@ public class ChatService {
 
         IntentResult assistantMessage = intentAgentService.recognise(request.message());
 
+        String input = request.message().trim();
+        boolean wantsAnotherBatch =
+                input.equals("换一批")
+                        || input.equals("再换一批")
+                        || input.equals("换一批吧");
+
+        if (wantsAnotherBatch) {
+            assistantMessage.setIntent(INTENT.MEAL_ADJUST);
+        }
+
         //读取历史槽位
         SlotBundle historySlots = readSlots(sessionRow.getSlots());
         //与本轮槽位合并
@@ -133,6 +143,31 @@ public class ChatService {
                 mergedSlots
         );
 
+        if (assistantMessage.getIntent() == INTENT.MEAL_ADJUST){
+            Set<Long> excludedIds;
+
+            try{
+                String historyJson = sessionRow.getLastRecommendations();
+                List<Long> historyIds =
+                        historyJson == null || historyJson.isBlank()
+                                ? List.of()
+                                : objectMapper.readValue(
+                                historyJson,
+                                new TypeReference<>() {
+                                }
+                        );
+
+                excludedIds = new HashSet<>(historyIds);
+            } catch (Exception e) {
+                throw new DietException("读取推荐历史失败", e);
+            }
+
+            candidates = candidates.stream()
+                    .filter(item -> !excludedIds.contains(item.id()))
+                    .toList();
+        }
+
+
         List<MealItem> rankedMeals = mealRankService.rank(candidates, mergedSlots);
 
         List<MealResponse> meals = rankedMeals.stream().limit(3)
@@ -156,6 +191,42 @@ public class ChatService {
         if (inserted != 1){
             throw new DietException("保存助手消息失败");
         }
+
+        //合并历史推荐id
+        try{
+            //读取之前推荐过的id
+            String historyJson = sessionRow.getLastRecommendations();
+
+            List<Long> historyIds = historyJson == null || historyJson.isBlank()
+                    ? List.of()
+                    : objectMapper.readValue(
+                    historyJson,
+                    new TypeReference<>() {
+                    }
+            );
+            //合并本轮实际返回的餐食id，去重并保留顺序
+            Set<Long> recommendedIds = new LinkedHashSet<>(historyIds);
+
+            for (MealResponse meal: meals){
+                recommendedIds.add(meal.id());
+            }
+
+            //保存累计推荐历史
+
+            String recommendationsJson = objectMapper.writeValueAsString(recommendedIds);
+            int updatedRecommendations = sessionMapper.updateRecommend(
+                    sessionRow.getId(),
+                    userId,
+                    recommendationsJson
+            );
+
+            if (updatedRecommendations != 1){
+                throw new DietException("保留推荐历史失败");
+            }
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException(e);
+        }
+
 
         return new ChatResponse(
                 sessionRow.getId(),

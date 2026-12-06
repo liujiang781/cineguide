@@ -107,6 +107,7 @@ public class IntentAgentService {
             IntentResult result = new IntentResult();
             result.setIntent(intent);
             result.setSlots(slots);
+
             return result;
         }catch (DietException e){
             throw e;

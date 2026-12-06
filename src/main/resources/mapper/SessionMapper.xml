@@ -52,6 +52,18 @@
         WHERE id = #{id}
         AND user_id = #{userId}
     </update>
+
+
+    <update id="updateRecommend">
+        UPDATE diet_sessions
+        SET last_recommendations = #{recommendationsJson},
+            updated_at = NOW()
+        WHERE id = #{sessionId}
+        AND user_id = #{userId}
+
+    </update>
+
+
     <select id="findSession" resultType="com.muyu.cineguide.model.SessionRow">
         SELECT <include refid="SessionColumns"/>
         FROM diet_sessions
