@@ -1,6 +1,5 @@
 package com.muyu.cineguide.mapper;
 
-import com.muyu.cineguide.model.MealItem;
 import com.muyu.cineguide.model.MealItemRow;
 import org.apache.ibatis.annotations.Mapper;
 
@@ -14,4 +13,10 @@ public interface MealMapper {
     List<MealItemRow> findPublicMeals();
 
     int createPersonal(MealItemRow row);
+
+    int deletePersonalMeal(Long userId, Long mealId);
+
+    int updatePersonalMeal(MealItemRow row);
+
+    MealItemRow findPersonalById(Long mealId, Long userId);
 }

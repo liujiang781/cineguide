@@ -106,4 +106,29 @@ public class MealService {
         row.setConvenience(jsonService.toJsonArray(slots.convenience()));
         return row;
     }
+
+    public void deletePersonalMeal(Long userId, Long mealId) {
+        int delete = mealMapper.deletePersonalMeal(userId,mealId);
+        if(delete == 0){
+            throw new DietException("个人餐食不存在或无权限删除");
+        }
+    }
+
+    public MealItem updatePersonalMeal(Long userId, Long mealId, MealRequest request) {
+        if(request == null || request.name() == null || request.name().isBlank()){
+            throw new DietException("餐食名称不能为空");
+        }
+
+        SlotBundle slots = request.toSlots();
+        if (slots.mealTime().isEmpty()){
+            throw new DietException("至少选择一个用餐时间标签");
+        }
+
+        MealItemRow row = toRow(mealId, SourceMode.PERSONAL,userId,request);
+        int update = mealMapper.updatePersonalMeal(row);
+        if (update == 0){
+            throw new DietException("个人餐食不存在或无权修改");
+        }
+        return toMealItem(mealMapper.findPersonalById(mealId,userId));
+    }
 }
