@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.muyu.cineguide.mapper.SessionMapper">
+
+    <sql id="SessionColumns">
+        id,
+        user_id,
+        phase,
+        slots,
+        last_recommendations,
+        created_at,
+        updated_at
+    </sql>
+
+    <insert id="createSession">
+        INSERT INTO diet_sessions (id,
+        user_id,
+        phase,
+        slots,
+        last_recommendations,
+        created_at,
+        updated_at)
+        VALUES ( #{id}, #{userId}, #{phase}, #{slots}, #{lastRecommendations}, NOW(), NOW() )
+    </insert>
+
+
+    <insert id="CreateMessage">
+        INSERT INTO diet_messages (
+        session_id,
+        role,
+        content,
+        intent,
+        agent_trace_id,
+        created_at
+        )
+        VALUES (
+        #{sessionId},
+        #{role},
+        #{content},
+        #{intent},
+        #{agentTraceId},
+        NOW()
+        )
+    </insert>
+    <update id="updateSessionSlots">
+        UPDATE diet_sessions
+        SET slots = #{slots},
+        phase = #{phase},
+        updated_at = NOW()
+        WHERE id = #{id}
+        AND user_id = #{userId}
+    </update>
+    <select id="findSession" resultType="com.muyu.cineguide.model.SessionRow">
+        SELECT <include refid="SessionColumns"/>
+        FROM diet_sessions
+        WHERE id = #{id}
+        AND user_id = #{userId}
+    </select>
+
+</mapper>
