@@ -43,6 +43,14 @@ public class ChatService {
     public ChatResponse chat(Long userId, ChatRequest request) {
         SessionRow sessionRow;
 
+        if (request.message() == null || request.message().isBlank()){
+            throw new DietException(400, "用户消息为空");
+        }
+
+        if (request.sourceMode() == null) {
+            throw new DietException(400, "sourceMode不能为空");
+        }
+
         if (request.sessionId() == null || request.sessionId().isBlank()){
             String sessionId = "sess_" + UUID.randomUUID().toString().replace("-","");
             sessionRow = new SessionRow();
@@ -62,7 +70,7 @@ public class ChatService {
         }
 
         if (sessionRow == null){
-            throw new DietException("会话不存在/无权访问");
+            throw new DietException(400, "会话不存在/无权访问");
         }
 
         SessionMessageRow sessionUserMessage = new SessionMessageRow();
@@ -76,163 +84,200 @@ public class ChatService {
         }
 
 
+        //意图识别
         IntentResult assistantMessage = intentAgentService.recognise(request.message());
 
-        String input = request.message().trim();
-        boolean wantsAnotherBatch =
-                input.equals("换一批")
-                        || input.equals("再换一批")
-                        || input.equals("换一批吧");
-
-        if (wantsAnotherBatch) {
-            assistantMessage.setIntent(INTENT.MEAL_ADJUST);
-        }
-
-        //读取历史槽位
-        SlotBundle historySlots = readSlots(sessionRow.getSlots());
-        //与本轮槽位合并
-        SlotBundle mergedSlots = slotMergeService.merge(historySlots,assistantMessage.getSlots());
-        //判断是否需要追问
-        List<String> missingSlots = clarifyRuleService.missingSlots(mergedSlots);
-        sessionRow.setPhase(missingSlots.isEmpty() ? PHASE.RECOMMEND : PHASE.CLARIFY);
-
-        // 把槽位对象转换成数据库保存的 JSON 字符串。
-        try {
-            sessionRow.setSlots(objectMapper.writeValueAsString(mergedSlots));
-        } catch (Exception e) {
-            throw new DietException("会话槽位序列化失败", e);
-        }
-
-        int updated = sessionMapper.updateSessionSlots(sessionRow);
-        if (updated != 1){
-            throw new DietException("保存会话槽位失败");
-        }
-
-        if (!missingSlots.isEmpty()){
-
-            //根据缺失字段生成追问
-            String question = clarifyRuleService.fallbackQuestion(missingSlots);
-            //保存助手消息
-            SessionMessageRow sessionAssistantMessage = new SessionMessageRow();
-            sessionUserMessage.setSessionId(sessionRow.getId());
-            sessionAssistantMessage.setRole(ROLE.assistant);
-            sessionAssistantMessage.setContent(question);
-            sessionAssistantMessage.setIntent(assistantMessage.getIntent());
-
-            //返回与数据库中一致的追问
-
-            return new ChatResponse(
-                    sessionRow.getId(),
-                    question,
-                    List.of()
-            );
-        }
-
-        //餐食检索
-        /*
-        明确检索规则：
-           - PUBLIC：只查公共餐食。
-           - PERSONAL：只查当前用户的个人餐食。
-           - 某个槽位为空：不限制该维度。
-           - 某个槽位非空：餐食标签与它至少有一个交集。
-           - 不同维度之间使用 AND。
-         */
-        List<MealItem> candidates = mealService.search(
-                request.sourceMode(),
-                userId,
-                mergedSlots
-        );
-
-        if (assistantMessage.getIntent() == INTENT.MEAL_ADJUST){
-            Set<Long> excludedIds;
-
-            try{
-                String historyJson = sessionRow.getLastRecommendations();
-                List<Long> historyIds =
-                        historyJson == null || historyJson.isBlank()
-                                ? List.of()
-                                : objectMapper.readValue(
-                                historyJson,
-                                new TypeReference<>() {
-                                }
-                        );
-
-                excludedIds = new HashSet<>(historyIds);
-            } catch (Exception e) {
-                throw new DietException("读取推荐历史失败", e);
-            }
-
-            candidates = candidates.stream()
-                    .filter(item -> !excludedIds.contains(item.id()))
-                    .toList();
-        }
 
 
-        List<MealItem> rankedMeals = mealRankService.rank(candidates, mergedSlots);
-
-        List<MealResponse> meals = rankedMeals.stream().limit(3)
-                .map(MealResponse::from)
-                .toList();
 
 
-        String speechText = recommendResponseAgentService.recommend(
-                request.message(),
-                mergedSlots,
-                meals
+
+        switch (assistantMessage.getIntent()){
+            case OTHER -> {
+                //获取固定回复
+                String reply = "我可以帮你推荐餐食，你这顿想吃什么？";
+                insertMessage(sessionRow,assistantMessage,reply);
+
+                return new ChatResponse(
+                        sessionRow.getId(),
+                        reply,
+                        List.of()
                 );
 
-        SessionMessageRow assistantReply = new SessionMessageRow();
-        assistantReply.setSessionId(sessionRow.getId());
-        assistantReply.setRole(ROLE.assistant);
-        assistantReply.setContent(speechText);
-        assistantReply.setIntent(INTENT.MEAL_RECOMMENDATION);
+            }
+            case HEALTH_RISK -> {
+                //健康风险处理
+                String reply = "涉及疾病、孕期或特殊身体情况的饮食需求，建议咨询医生或营养师。我可以提供一般餐食选择参考，但不能提供诊断、治疗方案或极端节食计划。";
 
-        int inserted = sessionMapper.createMessage(assistantReply);
-        if (inserted != 1){
+                insertMessage(sessionRow,assistantMessage,reply);
+
+                return new ChatResponse(
+                        sessionRow.getId(),
+                        reply,
+                        List.of()
+                );
+
+            }
+            case MEAL_PLAN -> {
+                //多餐规划处理
+                String reply = "目前暂不支持完整的多餐规划，可以先帮你选一顿。你想先安排早餐、午餐还是晚餐？";
+
+                insertMessage(sessionRow,assistantMessage,reply);
+
+                return new ChatResponse(
+                        sessionRow.getId(),
+                        reply,
+                        List.of()
+                );
+            }
+            case MEAL_RECOMMENDATION,MEAL_ADJUST,CLARIFY_NEEDED ->{
+                //读取历史槽位
+                SlotBundle historySlots = readSlots(sessionRow.getSlots());
+                //与本轮槽位合并
+                SlotBundle mergedSlots = slotMergeService.merge(historySlots,assistantMessage.getSlots());
+                //判断是否需要追问
+                List<String> missingSlots = clarifyRuleService.missingSlots(mergedSlots);
+                sessionRow.setPhase(missingSlots.isEmpty() ? PHASE.RECOMMEND : PHASE.CLARIFY);
+
+                // 把槽位对象转换成数据库保存的 JSON 字符串。
+                try {
+                    sessionRow.setSlots(objectMapper.writeValueAsString(mergedSlots));
+                } catch (Exception e) {
+                    throw new DietException("会话槽位序列化失败", e);
+                }
+
+                int updated = sessionMapper.updateSessionSlots(sessionRow);
+                if (updated != 1){
+                    throw new DietException("保存会话槽位失败");
+                }
+
+                if (!missingSlots.isEmpty()){
+
+                    //根据缺失字段生成追问
+                    String question = clarifyRuleService.fallbackQuestion(missingSlots);
+                    //保存助手消息
+                    insertMessage(sessionRow, assistantMessage, question);
+                    //返回与数据库中一致的追问
+
+                    return new ChatResponse(
+                            sessionRow.getId(),
+                            question,
+                            List.of()
+                    );
+                }
+
+                //餐食检索
+                    /*
+                    明确检索规则：
+                       - PUBLIC：只查公共餐食。
+                       - PERSONAL：只查当前用户的个人餐食。
+                       - 某个槽位为空：不限制该维度。
+                       - 某个槽位非空：餐食标签与它至少有一个交集。
+                       - 不同维度之间使用 AND。
+                     */
+                List<MealItem> candidates = mealService.search(
+                        request.sourceMode(),
+                        userId,
+                        mergedSlots
+                );
+
+                if (assistantMessage.getIntent() == INTENT.MEAL_ADJUST){
+                    Set<Long> excludedIds;
+
+                    try{
+                        String historyJson = sessionRow.getLastRecommendations();
+                        List<Long> historyIds =
+                                historyJson == null || historyJson.isBlank()
+                                        ? List.of()
+                                        : objectMapper.readValue(
+                                        historyJson,
+                                        new TypeReference<>() {
+                                        }
+                                );
+
+                        excludedIds = new HashSet<>(historyIds);
+                    } catch (Exception e) {
+                        throw new DietException("读取推荐历史失败", e);
+                    }
+
+                    candidates = candidates.stream()
+                            .filter(item -> !excludedIds.contains(item.id()))
+                            .toList();
+                }
+
+
+                List<MealItem> rankedMeals = mealRankService.rank(candidates, mergedSlots);
+
+                List<MealResponse> meals = rankedMeals.stream().limit(3)
+                        .map(MealResponse::from)
+                        .toList();
+
+
+                String speechText = recommendResponseAgentService.recommend(
+                        request.message(),
+                        mergedSlots,
+                        meals
+                );
+
+                insertMessage(sessionRow, assistantMessage, speechText);
+
+                //合并历史推荐id
+                try{
+                    //读取之前推荐过的id
+                    String historyJson = sessionRow.getLastRecommendations();
+
+                    List<Long> historyIds = historyJson == null || historyJson.isBlank()
+                            ? List.of()
+                            : objectMapper.readValue(
+                            historyJson,
+                            new TypeReference<>() {
+                            }
+                    );
+                    //合并本轮实际返回的餐食id，去重并保留顺序
+                    Set<Long> recommendedIds = new LinkedHashSet<>(historyIds);
+
+                    for (MealResponse meal: meals){
+                        recommendedIds.add(meal.id());
+                    }
+
+                    //保存累计推荐历史
+
+                    String recommendationsJson = objectMapper.writeValueAsString(recommendedIds);
+                    int updatedRecommendations = sessionMapper.updateRecommend(
+                            sessionRow.getId(),
+                            userId,
+                            recommendationsJson
+                    );
+
+                    if (updatedRecommendations != 1){
+                        throw new DietException("保留推荐历史失败");
+                    }
+                } catch (JsonProcessingException e) {
+                    throw new RuntimeException(e);
+                }
+
+                return new ChatResponse(
+                        sessionRow.getId(),
+                        speechText,
+                        meals
+                );
+            }
+        }
+
+        throw new DietException("意图识别不准确，无法处理");
+    }
+
+    private void insertMessage(SessionRow sessionRow, IntentResult assistantMessage, String question) {
+        SessionMessageRow sessionAssistantMessage = new SessionMessageRow();
+        sessionAssistantMessage.setSessionId(sessionRow.getId());
+        sessionAssistantMessage.setRole(ROLE.assistant);
+        sessionAssistantMessage.setContent(question);
+        sessionAssistantMessage.setIntent(assistantMessage.getIntent());
+
+        int updatedAssistantMessage = sessionMapper.createMessage(sessionAssistantMessage);
+        if (updatedAssistantMessage != 1){
             throw new DietException("保存助手消息失败");
         }
-
-        //合并历史推荐id
-        try{
-            //读取之前推荐过的id
-            String historyJson = sessionRow.getLastRecommendations();
-
-            List<Long> historyIds = historyJson == null || historyJson.isBlank()
-                    ? List.of()
-                    : objectMapper.readValue(
-                    historyJson,
-                    new TypeReference<>() {
-                    }
-            );
-            //合并本轮实际返回的餐食id，去重并保留顺序
-            Set<Long> recommendedIds = new LinkedHashSet<>(historyIds);
-
-            for (MealResponse meal: meals){
-                recommendedIds.add(meal.id());
-            }
-
-            //保存累计推荐历史
-
-            String recommendationsJson = objectMapper.writeValueAsString(recommendedIds);
-            int updatedRecommendations = sessionMapper.updateRecommend(
-                    sessionRow.getId(),
-                    userId,
-                    recommendationsJson
-            );
-
-            if (updatedRecommendations != 1){
-                throw new DietException("保留推荐历史失败");
-            }
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
-
-
-        return new ChatResponse(
-                sessionRow.getId(),
-                speechText,
-                meals
-        );
     }
 
     /*
