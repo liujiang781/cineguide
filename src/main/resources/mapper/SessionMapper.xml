@@ -81,5 +81,14 @@
         AND m.session_id = #{sessionId}
         AND s.user_id = #{userId}
     </select>
+    <select id="findRecentMessages" resultType="com.muyu.cineguide.model.SessionMessageRow">
+        SELECT m.id, m.role, m.content
+        FROM diet_messages m
+        INNER JOIN diet_sessions s ON s.id = m.session_id
+        WHERE m.session_id = #{sessionId}
+        AND s.user_id = #{userId}
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT #{limit}
+    </select>
 
 </mapper>

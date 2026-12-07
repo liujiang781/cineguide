@@ -43,7 +43,7 @@ public class FeedbackService {
 
         if (!request.action().equals(ACTION.ADOPT) && !request.action().equals(ACTION.DISLIKE)){
             throw new DietException(
-                    400, "action只支持LIKE或DISLIKE"
+                    400, "action只支持ADOPT或DISLIKE"
             );
         }
 

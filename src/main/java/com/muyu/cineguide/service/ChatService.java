@@ -83,6 +83,21 @@ public class ChatService {
                 request.sourceMode()
         );
 
+        // 读取历史槽位，供意图识别和后续槽位合并使用。
+        SlotBundle historySlots = readSlots(sessionRow.getSlots());
+
+        // 此时本轮用户消息还没保存，因此查询结果只包含之前的消息。
+        List<SessionMessageRow> historyMessages = new ArrayList<>(
+                sessionMapper.findRecentMessages(
+                        sessionRow.getId(),
+                        userId,
+                        8
+                )
+        );
+
+        // SQL 倒序取最近消息，传给模型前恢复为时间正序。
+        Collections.reverse(historyMessages);
+
         SessionMessageRow sessionUserMessage = new SessionMessageRow();
         sessionUserMessage.setSessionId(sessionRow.getId());
         sessionUserMessage.setRole(ROLE.user);
@@ -94,8 +109,14 @@ public class ChatService {
         }
 
 
+
+
         //意图识别
-        IntentResult assistantMessage = intentAgentService.recognise(request.message());
+        IntentResult assistantMessage = intentAgentService.recognise(
+                request.message(),
+                historyMessages,
+                historySlots
+        );
 
 
 
@@ -141,8 +162,6 @@ public class ChatService {
                 );
             }
             case MEAL_RECOMMENDATION,MEAL_ADJUST,CLARIFY_NEEDED ->{
-                //读取历史槽位
-                SlotBundle historySlots = readSlots(sessionRow.getSlots());
                 //与本轮槽位合并
                 SlotBundle mergedSlots = slotMergeService.merge(historySlots,assistantMessage.getSlots());
                 //判断是否需要追问
