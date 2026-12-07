@@ -2,11 +2,14 @@ package com.muyu.cineguide.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.muyu.cineguide.enums.INTENT;
 import com.muyu.cineguide.enums.PHASE;
 import com.muyu.cineguide.enums.ROLE;
+import com.muyu.cineguide.enums.SourceMode;
 import com.muyu.cineguide.exception.DietException;
 import com.muyu.cineguide.mapper.SessionMapper;
 import com.muyu.cineguide.model.*;
@@ -57,7 +60,10 @@ public class ChatService {
             sessionRow.setId(sessionId);
             sessionRow.setUserId(userId);
             sessionRow.setPhase(PHASE.START);
-            sessionRow.setSlots("{}");
+            sessionRow.setSlots(writeSlots(
+                    SlotBundle.empty(),
+                    request.sourceMode()
+            ));
             sessionRow.setLastRecommendations("[]");
 
             int create = sessionMapper.createSession(sessionRow);
@@ -72,6 +78,11 @@ public class ChatService {
         if (sessionRow == null){
             throw new DietException(400, "会话不存在/无权访问");
         }
+
+        SourceMode sourceMode = readSourceMode(
+                sessionRow.getSlots(),
+                request.sourceMode()
+        );
 
         SessionMessageRow sessionUserMessage = new SessionMessageRow();
         sessionUserMessage.setSessionId(sessionRow.getId());
@@ -141,7 +152,7 @@ public class ChatService {
 
                 // 把槽位对象转换成数据库保存的 JSON 字符串。
                 try {
-                    sessionRow.setSlots(objectMapper.writeValueAsString(mergedSlots));
+                    sessionRow.setSlots(writeSlots(mergedSlots,sourceMode));
                 } catch (Exception e) {
                     throw new DietException("会话槽位序列化失败", e);
                 }
@@ -176,7 +187,7 @@ public class ChatService {
                        - 不同维度之间使用 AND。
                      */
                 List<MealItem> candidates = mealService.search(
-                        request.sourceMode(),
+                        sourceMode,
                         userId,
                         mergedSlots
                 );
@@ -267,6 +278,19 @@ public class ChatService {
         throw new DietException("意图识别不准确，无法处理");
     }
 
+    private String writeSlots(SlotBundle slots, SourceMode sourceMode) {
+        ObjectNode root = objectMapper.valueToTree(slots);
+
+        root.putObject("_meta")
+                .put("sourceMode", sourceMode.name());
+
+        try {
+            return objectMapper.writeValueAsString(root);
+        } catch (JsonProcessingException e) {
+            throw new DietException("会话槽位序列化失败", e);
+        }
+    }
+
     private void insertMessage(SessionRow sessionRow, IntentResult assistantMessage, String question) {
         SessionMessageRow sessionAssistantMessage = new SessionMessageRow();
         sessionAssistantMessage.setSessionId(sessionRow.getId());
@@ -331,5 +355,34 @@ public class ChatService {
             result.add(value.asText());
         }
         return result;
+    }
+
+    private SourceMode readSourceMode(String slotsJson, SourceMode requestMode){
+        if (slotsJson == null || slotsJson.isBlank()){
+            return  requestMode;
+        }
+
+        try {
+            JsonNode root = objectMapper.readTree(slotsJson);
+            if (root == null || !root.isObject()){
+                throw new DietException("会话槽位必须为JSON对象");
+            }
+
+            String savedMode = root.path("_meta")
+                    .path("sourceMode")
+                    .asText(null);
+
+            if (savedMode == null || savedMode.isBlank()){
+                return requestMode;
+            }
+
+            try {
+                return SourceMode.valueOf(savedMode);
+            } catch (IllegalArgumentException e) {
+                return requestMode;
+            }
+        } catch (JsonProcessingException e) {
+            throw new DietException("读取会话数据源失败", e);
+        }
     }
 }

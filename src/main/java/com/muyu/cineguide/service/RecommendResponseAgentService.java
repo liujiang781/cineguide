@@ -33,12 +33,6 @@ public class RecommendResponseAgentService {
             return "暂时没有找到符合条件的餐食，可以调整一下偏好。";
         }
 
-        //防止调用失败返回语句
-        String fallback = "可以试试: "
-                + String.join("、",
-                meals.stream().map(MealResponse::name).toList())
-                +" 。 ";
-
 
         try{
             ReActAgent agent = ReActAgent.builder()
@@ -81,14 +75,25 @@ public class RecommendResponseAgentService {
             ).block(Duration.ofSeconds(60));
 
             if (response == null || response.getTextContent() == null || response.getTextContent().isBlank()){
-                return fallback;
+                return fallback(meals);
             }
 
             return response.getTextContent().trim();
         }catch (Exception e){
-            return fallback;
+            return fallback(meals);
         }
 
 
+
+    }
+
+    private String fallback(List<MealResponse> meals){
+        StringBuilder reply = new StringBuilder("可以看看这几道餐食：");
+
+        for (MealResponse meal : meals){
+            reply.append("\n-").append(meal.name());
+        }
+
+        return reply.toString();
     }
 }

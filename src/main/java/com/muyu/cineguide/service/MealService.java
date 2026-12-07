@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class MealService {
@@ -83,7 +84,8 @@ public class MealService {
         if (slots.mealTime().isEmpty()){
             throw new DietException("至少选择一个用餐时间标签");
         }
-        slotOptionService.validate(slots);
+        Map<String, List<String>> options = slotOptionService.findAllOptions();
+        slotOptionService.validate(slots,options);
 
         MealItemRow row = toRow(null, SourceMode.PERSONAL, userId, request);
         mealMapper.createPersonal(row);

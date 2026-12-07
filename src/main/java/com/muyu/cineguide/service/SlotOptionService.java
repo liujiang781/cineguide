@@ -14,7 +14,7 @@ import java.util.Set;
 public class SlotOptionService {
     private final SlotOptionMapper slotOptionMapper;
 
-    private static final List<String> SOLT_NAMES = List.of(
+    private static final List<String> SLOT_NAMES = List.of(
             "mealTime", "mood", "scene", "healthGoal", "cuisine", "taste", "convenience"
     );
 
@@ -25,7 +25,7 @@ public class SlotOptionService {
     public Map<String, List<String>> findAllOptions(){
         Map<String ,List<String>> result = new LinkedHashMap<>();
 
-        for( String slotName : SOLT_NAMES){
+        for( String slotName : SLOT_NAMES){
             result.put(slotName,slotOptionMapper.findSlotOptions(slotName));
         }
         return result;
@@ -34,9 +34,8 @@ public class SlotOptionService {
     /*
     校验所以合法标签
      */
-    public void validate(SlotBundle slots) {
+    public void validate(SlotBundle slots, Map<String, List<String>> options) {
 
-        Map<String , List<String>> options = findAllOptions();
         validateSlot("mealTime",slots.mealTime(),options);
         validateSlot("mood", slots.mood(), options);
         validateSlot("scene", slots.scene(), options);
