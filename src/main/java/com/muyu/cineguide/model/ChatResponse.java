@@ -16,6 +16,17 @@ import java.util.List;
 @JsonAutoDetect(fieldVisibility = JsonAutoDetect.Visibility.ANY)
 public class ChatResponse {
     private String sessionId;
+    private Long messageId;
     private String speechText;
     private List<MealResponse> meals;
+
+    public ChatResponse(
+            String sessionId,
+            String speechText,
+            List<MealResponse> meals
+    ) {
+        this.sessionId = sessionId;
+        this.speechText = speechText;
+        this.meals = meals;
+    }
 }

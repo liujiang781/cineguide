@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.muyu.cineguide.mapper.FeedbackMapper">
+
+    <insert id="insert">
+        INSERT INTO recommend_feedback (
+        user_id,
+        session_id,
+        message_id,
+        action,
+        reason,
+        created_at
+        )
+        VALUES (
+        #{userId},
+        #{sessionId},
+        #{messageId},
+        #{action},
+        #{reason},
+        NOW()
+        )
+    </insert>
+
+
+</mapper>

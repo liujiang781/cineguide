@@ -26,7 +26,7 @@
     </insert>
 
 
-    <insert id="createMessage">
+    <insert id="createMessage" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO diet_messages (
         session_id,
         role,
@@ -69,6 +69,17 @@
         FROM diet_sessions
         WHERE id = #{id}
         AND user_id = #{userId}
+    </select>
+    <select id="findOwnedMessage" resultType="com.muyu.cineguide.model.SessionMessageRow">
+        SELECT
+        m.id,
+        m.session_id AS sessionId,
+        m.role
+        FROM diet_messages m
+        INNER JOIN diet_sessions s ON s.id = m.session_id
+        WHERE m.id = #{messageId}
+        AND m.session_id = #{sessionId}
+        AND s.user_id = #{userId}
     </select>
 
 </mapper>

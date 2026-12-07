@@ -2,7 +2,6 @@ package com.muyu.cineguide.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -230,7 +229,7 @@ public class ChatService {
                         meals
                 );
 
-                insertMessage(sessionRow, assistantMessage, speechText);
+                Long messageId = insertMessage(sessionRow, assistantMessage, speechText);
 
                 //合并历史推荐id
                 try{
@@ -269,6 +268,7 @@ public class ChatService {
 
                 return new ChatResponse(
                         sessionRow.getId(),
+                        messageId,
                         speechText,
                         meals
                 );
@@ -291,7 +291,7 @@ public class ChatService {
         }
     }
 
-    private void insertMessage(SessionRow sessionRow, IntentResult assistantMessage, String question) {
+    private Long insertMessage(SessionRow sessionRow, IntentResult assistantMessage, String question) {
         SessionMessageRow sessionAssistantMessage = new SessionMessageRow();
         sessionAssistantMessage.setSessionId(sessionRow.getId());
         sessionAssistantMessage.setRole(ROLE.assistant);
@@ -302,6 +302,8 @@ public class ChatService {
         if (updatedAssistantMessage != 1){
             throw new DietException("保存助手消息失败");
         }
+
+        return sessionAssistantMessage.getId();
     }
 
     /*

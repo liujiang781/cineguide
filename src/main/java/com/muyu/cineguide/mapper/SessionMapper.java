@@ -16,4 +16,6 @@ public interface SessionMapper {
     int updateSessionSlots(SessionRow sessionRow);
 
     int updateRecommend(String sessionId, Long userId, String recommendationsJson);
+
+    SessionMessageRow findOwnedMessage(Long messageId, Long userId,String sessionId);
 }
