@@ -1,37 +1,42 @@
 package com.muyu.cineguide.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.muyu.cineguide.exception.DietException;
 import com.muyu.cineguide.model.MealResponse;
 import com.muyu.cineguide.model.SlotBundle;
+import com.muyu.cineguide.model.TraceContext;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.memory.InMemoryMemory;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.model.Model;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.util.List;
 
 @Service
 public class RecommendResponseAgentService {
     private final Model model;
     private final ObjectMapper objectMapper;
+    private final TraceAgentService traceAgentService;
 
     public RecommendResponseAgentService(
             @Qualifier("intentModel") Model model,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, TraceAgentService traceAgentService) {
         this.model = model;
         this.objectMapper = objectMapper;
+        this.traceAgentService = traceAgentService;
     }
 
     public String recommend(String message,
                             SlotBundle slots,
-                            List<MealResponse> meals){
+                            List<MealResponse> meals,
+                            TraceContext context){
         if (meals == null || meals.isEmpty()){
             return "暂时没有找到符合条件的餐食，可以调整一下偏好。";
         }
+
+        String fallbackReason = "PREPARE_FAILED";
 
 
         try{
@@ -67,20 +72,38 @@ public class RecommendResponseAgentService {
                     objectMapper.writeValueAsString(meals)
             );
 
-            Msg response = agent.call(
-                    Msg.builder()
-                            .role(MsgRole.USER)
-                            .textContent(input)
-                            .build()
-            ).block(Duration.ofSeconds(60));
+            fallbackReason = "AGENT_CALL_FAILED";
 
-            if (response == null || response.getTextContent() == null || response.getTextContent().isBlank()){
-                return fallback(meals);
+            Msg response = traceAgentService.callAgent(
+                    context,
+                    "RecommendResponseAgent",
+                    model,
+                    agent,
+                    input
+            );
+
+            fallbackReason = "EMPTY_RESPONSE";
+
+            if (response == null
+                    || response.getTextContent() == null
+                    || response.getTextContent().isBlank()) {
+                throw new DietException("推荐回复为空");
             }
 
             return response.getTextContent().trim();
         }catch (Exception e){
-            return fallback(meals);
+            String fallbackResult = fallback(meals);
+
+            traceAgentService.recordFallback(
+                    context,
+                    "RecommendResponseAgent",
+                    fallbackReason,
+                    "MEAL_LIST_TEMPLATE",
+                    e,
+                    fallbackResult
+            );
+
+            return fallbackResult;
         }
 
 

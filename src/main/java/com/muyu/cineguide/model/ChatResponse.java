@@ -10,15 +10,17 @@ import lombok.experimental.Accessors;
 import java.util.List;
 
 @Data
-@AllArgsConstructor
 @NoArgsConstructor
+@AllArgsConstructor
 @Accessors(fluent = true)
 @JsonAutoDetect(fieldVisibility = JsonAutoDetect.Visibility.ANY)
 public class ChatResponse {
     private String sessionId;
     private Long messageId;
+    private String traceId;
     private String speechText;
     private List<MealResponse> meals;
+
 
     public ChatResponse(
             String sessionId,

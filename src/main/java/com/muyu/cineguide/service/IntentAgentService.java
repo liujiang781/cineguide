@@ -8,15 +8,14 @@ import com.muyu.cineguide.exception.DietException;
 import com.muyu.cineguide.model.IntentResult;
 import com.muyu.cineguide.model.SessionMessageRow;
 import com.muyu.cineguide.model.SlotBundle;
+import com.muyu.cineguide.model.TraceContext;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.memory.InMemoryMemory;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.model.Model;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -28,17 +27,19 @@ public class IntentAgentService {
     private final Model model;
     private final ObjectMapper objectMapper;
     private final SlotOptionService slotOptionService;
+    private final TraceAgentService traceAgentService;
 
-    public IntentAgentService(@Qualifier("intentModel") Model model, ObjectMapper objectMapper, SlotOptionService slotOptionService) {
+    public IntentAgentService(@Qualifier("intentModel") Model model, ObjectMapper objectMapper, SlotOptionService slotOptionService, TraceAgentService traceAgentService) {
         this.model = model;
         this.objectMapper = objectMapper;
         this.slotOptionService = slotOptionService;
+        this.traceAgentService = traceAgentService;
     }
 
 
     public IntentResult recognise(String message,
                                   List<SessionMessageRow> historyMessages,
-                                  SlotBundle historySlots)
+                                  SlotBundle historySlots,TraceContext context)
     {
         if (message == null || message.isBlank()) {
             throw new DietException(400, "用户消息为空");
@@ -177,6 +178,8 @@ public class IntentAgentService {
             throw new DietException("槽位字典序列化失败",e);
         }
 
+        String fallbackReason = "AGENT_SETUP_FAILED";
+
         try{
             //每次创建独立的agent，避免请求之间共享对话记忆
             ReActAgent agent = ReActAgent.builder()
@@ -186,46 +189,36 @@ public class IntentAgentService {
                     .memory(new InMemoryMemory())
                     .build();
 
-            Msg response = agent.call(
-                    Msg.builder()
-                            .role(MsgRole.USER)
-                            .textContent(input)
-                            .build()
-            ).block(Duration.ofSeconds(60));
+            fallbackReason = "AGENT_CALL_FAILED";
 
+            Msg response = traceAgentService.callAgent(
+                    context,
+                    "IntentAgent",
+                    model,
+                    agent,
+                    input
+            );
 
-            if (response == null || response.getTextContent() == null){
+            fallbackReason = "EMPTY_RESPONSE";
+
+            if (response == null
+                    || response.getTextContent() == null
+                    || response.getTextContent().isBlank()) {
                 throw new DietException("意图识别返回为空");
             }
 
-            //把ai返回的Json对象转化成java可以使用的意图枚举
+            fallbackReason = "INVALID_JSON";
+
             JsonNode root = objectMapper.readTree(response.getTextContent());
 
+            if (root == null || !root.isObject()) {
+                throw new DietException("意图识别结果必须为JSON对象");
+            }
 
-//            JsonNode root = objectMapper.readTree("{invalid-json");
-//            JsonNode root = objectMapper.readTree("""
-//                     {
-//                       "intent": "UNKNOWN_INTENT",
-//                       "slots": {}
-//                     }
-//                     """);
-
-//            JsonNode root = objectMapper.readTree("""
-//        {
-//          "intent": "MEAL_RECOMMENDATION",
-//          "slots": {
-//            "mealTime": ["不存在的餐次_TEST"],
-//            "mood": [],
-//            "scene": [],
-//            "healthGoal": [],
-//            "cuisine": [],
-//            "taste": [],
-//            "convenience": []
-//          }
-//        }
-//        """);
-
+            fallbackReason = "INVALID_INTENT";
             INTENT intent = INTENT.valueOf(root.path("intent").asText());
+
+            fallbackReason = "INVALID_SLOTS";
 
             JsonNode node = root.path("slots");
 
@@ -251,7 +244,18 @@ public class IntentAgentService {
 
             return result;
         }catch (Exception e){
-            return fallback(message,options);
+            IntentResult fallbackResult = fallback(message, options);
+
+            traceAgentService.recordFallback(
+                    context,
+                    "IntentAgent",
+                    fallbackReason,
+                    "KEYWORD_RULE",
+                    e,
+                    fallbackResult
+            );
+
+            return fallbackResult;
         }
     }
 
